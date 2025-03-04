@@ -1,17 +1,12 @@
 package src.main;
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.Graphics;
-import java.awt.Font;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import javax.swing.ImageIcon;
-import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import javax.swing.border.LineBorder;
+
+import src.buttons.ExitButton;
+import src.buttons.StartButton;
 
 
 public class MenuPanel extends JPanel {
@@ -43,76 +38,9 @@ public class MenuPanel extends JPanel {
         //System.out.println("height " + buttonHolder.getHeight());
         
         // setup start button
-        JButton startButton = new JButton("Start Game");
-        startButton.setBounds(50, 350, 253, 50); // centered horizontally
-        startButton.setOpaque(false);
-        startButton.setContentAreaFilled(false);
-        startButton.setBorderPainted(true);
-        startButton.setForeground(Color.WHITE);
-        startButton.setFont(new Font("Arial", Font.BOLD, 40)); // button font settings
-        startButton.setForeground(new Color(1,50,150)); // set start button to the blue from the title
-        startButton.setBorderPainted(false); // removes the border
-        startButton.setBorder(new LineBorder(new Color(1,50,113), 3));
-        startButton.setFocusable(false);
-
+        StartButton startButton = new StartButton("Start Game", "1,50,150", false, 50, 410, 253, 50);
         // setup exit button
-        JButton exitButton = new JButton("Exit Game");
-        exitButton.setBounds(50, 410, 253, 50); // centered horizontally
-        exitButton.setOpaque(false);
-        exitButton.setContentAreaFilled(false);
-        exitButton.setBorderPainted(true);
-        exitButton.setForeground(Color.WHITE);
-        exitButton.setFont(new Font("Arial", Font.BOLD, 30)); // button font settings
-        exitButton.setForeground(new Color(1,50,150)); // set exit button to the blue from the title
-        exitButton.setBorderPainted(false);
-        exitButton.setBorder(new LineBorder(new Color(1,50,113), 3));
-        exitButton.setFocusable(false);
-
-        // add hover events for mouse entering buttons
-        startButton.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseEntered(MouseEvent e) {
-                startButton.setForeground(new Color(4, 50, 200)); 
-                //startButton.setBorderPainted(true);
-            }
-        
-            @Override
-            public void mouseExited(MouseEvent e) {
-                startButton.setForeground(new Color(1,50,150)); 
-                startButton.setBorderPainted(false);
-            }
-        });
-
-        // add events for mouse leaving buttons
-        exitButton.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseEntered(MouseEvent e) {
-                exitButton.setForeground(new Color(4, 50, 200)); 
-                //exitButton.setBorderPainted(true);
-            }
-        
-            @Override
-            public void mouseExited(MouseEvent e) {
-                exitButton.setForeground(new Color(1,50,150)); 
-                exitButton.setBorderPainted(false);
-            }
-        });
-
-        // add action listener to handle button clicks
-        startButton.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                stopMusic();
-                Main.startGame(); // close the menu panel and open up the game panel
-            }
-        });
-
-        exitButton.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                Main.exitGame();
-            }
-        });
+        ExitButton exitButton = new ExitButton("Exit Game", "1,50,150", false, 50, 500, 253, 50);
 
         // add start button to button holder
         buttonHolder.add(startButton);
@@ -132,14 +60,6 @@ public class MenuPanel extends JPanel {
         this.setFocusable(true);
 
         playMusic(1);   // play title card music
-    }
-
-    @Override
-    protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        g.setColor(Color.WHITE); 
-        g.setFont(new Font("Arial", Font.BOLD, 30));
-        g.drawString("sunday", GamePanel.screenWidth / 2, GamePanel.screenHeight / 2); 
     }
 
     public void playMusic(int i) {
