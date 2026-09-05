@@ -15,10 +15,10 @@ public class Sound {
 
     public Sound() {
         try {
-            soundURL[1] = getClass().getResource("/src/res/sound/pretty_poison_loading_music.wav");
-            soundURL[2] = getClass().getResource("/src/res/sound/gameplaymusic_1.wav");
+            soundURL[1] = getClass().getResource("/src/res/sound/menu.wav");
+            soundURL[2] = getClass().getResource("/src/res/sound/game_1.wav");
             
-            for (int i = 0; i < 3; i++) {
+            for (int i = 1; i < 3; i++) {
                 if (soundURL[i] == null) {
                     throw new Exception("Failed to load sound file at index " + i);
                 }
