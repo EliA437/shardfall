@@ -79,27 +79,21 @@ public class Player extends Entity {
         if (keyH.upPressed == true || keyH.downPressed == true 
         || keyH.rightPressed == true || keyH.leftPressed == true) {
 
-            if (keyH.upPressed == true) {
-                direction = "up";
-                worldY -= speed;
-        
+            // only one direction at a time: prefer the most recently pressed key that is still held
+            String move = keyH.lastDirection;
+            boolean held = (move.equals("up") && keyH.upPressed) || (move.equals("down") && keyH.downPressed)
+                    || (move.equals("left") && keyH.leftPressed) || (move.equals("right") && keyH.rightPressed);
+            if (!held) {
+                move = keyH.upPressed ? "up" : keyH.downPressed ? "down" : keyH.leftPressed ? "left" : "right";
             }
-            if (keyH.downPressed == true) {
-                direction = "down";
-                worldY += speed;
-        
+            direction = move;
+            switch (move) {
+                case "up": worldY -= speed; break;
+                case "down": worldY += speed; break;
+                case "left": worldX -= speed; break;
+                case "right": worldX += speed; break;
             }
-            if (keyH.rightPressed == true) {
-                direction = "right";
-                worldX += speed;
-        
-            }
-            if (keyH.leftPressed == true) {
-                direction = "left";
-                worldX -= speed;
-        
-            }
-        
+
             // Used to create walking animation
             spriteCounter++;
             if (spriteCounter > 5) { // Change this to make it faster or slower

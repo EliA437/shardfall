@@ -7,7 +7,6 @@ import java.awt.Graphics2D;
 import javax.swing.JPanel;
 
 import src.entity.Player;
-import src.tile.AnimatedTile;
 import src.tile.TileManager;
 
 public class GamePanel extends JPanel implements Runnable{
@@ -30,7 +29,6 @@ public class GamePanel extends JPanel implements Runnable{
     // FPS
     int fps = 60;
 
-    AnimatedTile animatedTile = new AnimatedTile(this);
     TileManager tile = new TileManager(this);
     KeyHandler keyH = new KeyHandler();
     Thread gameThread;
@@ -90,7 +88,6 @@ public class GamePanel extends JPanel implements Runnable{
 
             if(delta >= 1) {
                 update();
-                animatedTile.updateTile();
                 repaint();
                 delta--;
                 drawCount++;
@@ -106,6 +103,7 @@ public class GamePanel extends JPanel implements Runnable{
 
     public void update() {
        player.update();
+       tile.update();
     }
     
     @Override
@@ -113,7 +111,6 @@ public class GamePanel extends JPanel implements Runnable{
         super.paintComponent(g);
         Graphics g2 = (Graphics2D) g;
         tile.draw(g2);
-        //animatedTile.draw(g2);
         player.draw(g2);
         g2.dispose();
         

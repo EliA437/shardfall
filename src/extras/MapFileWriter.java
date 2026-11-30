@@ -43,7 +43,7 @@ public class MapFileWriter {
 
         // change these setting to produce different results
         final int ROW_NUM = 500;
-        final int MAX_TILE_NUMBER = 5;
+        final int MAX_TILE_NUMBER = 171;
 
         try {
 
