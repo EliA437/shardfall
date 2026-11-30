@@ -14,7 +14,7 @@ In this game you have to explore the forest and find all the missing shards of t
 Requires JDK 17 or newer.
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/EliA437/shardfall
 cd shardfall
 ./run.sh
 ```
