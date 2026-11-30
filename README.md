@@ -1,6 +1,6 @@
 # Shardfall
 
-Shardfall is a 16x16 pixel art game purely coded in Java.
+Shardfall is a pixel art game purely coded in Java.
 
 In this game you have to explore the forest and find all the missing shards of the music disk before the time runs out.
 
@@ -8,6 +8,7 @@ In this game you have to explore the forest and find all the missing shards of t
 
 - Author: EliA437
 - Music: EliA437
+- Tile art: [Dark Swamp Pack](https://hypnobius.itch.io/dark-swamp-pack) by [Hypnobius](https://hypnobius.itch.io)
 
 ## Setup
 
