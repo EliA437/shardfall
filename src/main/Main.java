@@ -4,7 +4,6 @@ import java.awt.CardLayout;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
-import src.extras.MapFileWriter;
 
 public class Main {    
 
@@ -25,10 +24,6 @@ public class Main {
 
     public static void main(String args[]) { 
     
-        // Create a MapFileWriter and generate a random map file
-        MapFileWriter fileWriter = new MapFileWriter();
-        fileWriter.writeRandomFile();
-
         // Initialize key handler for capturing user input
         KeyHandler keyHandler = new KeyHandler();
 
