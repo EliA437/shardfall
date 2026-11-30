@@ -1,51 +1,61 @@
 package src.tile;
 
 import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
-import java.io.BufferedReader;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.List;
 import javax.imageio.ImageIO;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 import src.main.GamePanel;
 
+/**
+ * Loads a Tiled .tmx map (CSV-encoded layers, external .tsx tilesets) and draws it.
+ * Workflow: paint in Tiled -> Cmd+S -> run the game. No export step.
+ */
 public class TileManager {
+    static final String MAP_PATH = "/src/res/maps/shardfall-map.tmx";
+
+    static final long FLIP_H = 0x80000000L, FLIP_V = 0x40000000L, FLIP_D = 0x20000000L;
+    static final long GID_MASK = 0x0FFFFFFFL;
+
+    // Water sheet: 3 animation frames side by side, each 6 cols wide (18 cols total).
+    static final String WATER_SHEET = "WaterAnimation.png";
+    static final int WATER_FRAME_COLS = 6;
+    static final int[] WATER_CYCLE = {0, 1, 2, 1};
+    static final int WATER_FRAME_MS = 200;
+
+    static final int ALTAR_COUNT = 4;
+
+    static class Tileset {
+        int firstGid, columns, tileCount;
+        boolean animatedWater;
+        BufferedImage[] tiles;
+    }
+
     GamePanel gp;
-    Tile[] tile;
-    int mapTileNum[][];
+    List<Tileset> tilesets = new ArrayList<>();
+    List<long[][]> layers = new ArrayList<>(); // [col][row] raw cell values (gid + flip flags), drawn in order
+    BufferedImage[] altar = new BufferedImage[ALTAR_COUNT];
+    int animCounter = 0;
+    int altarFrame = 0;
 
     public TileManager(GamePanel gp) {
         this.gp = gp;
-                mapTileNum = new int[gp.maxWorldCol][gp.maxWorldRow];
-        getTileImage();
-        loadMap("/src/res/maps/tilemap.txt"); // normal map
-        //loadMap("/random_map.txt"); // random map
+        loadMap(MAP_PATH);
+        for (int i = 0; i < ALTAR_COUNT; i++) {
+            altar[i] = loadImage("/src/res/tiles/altar/Altar" + i + ".png");
+        }
     }
 
-    // load images here
-
-    // Tile ID layout (the number used in the map files):
-    //   0-53    grass          (res/tiles/grass/<id>.png)
-    //   54-107  overlay        (res/tiles/overlay/<id>.png, drawn on top of plain grass)
-    //   108-157 water          (res/tiles/water/<id>.png, animated via water_anim/<id>_frame0-2.png)
-    //   158-166 props          (res/tiles/props/prop_00-08.png, drawn on grass, bottom-left anchored)
-    //   167-170 altar          (res/tiles/altar/Altar0-3.png, drawn on grass, bottom-left anchored)
-    public static final int GRASS_START = 0, GRASS_COUNT = 54;
-    public static final int OVERLAY_START = 54, OVERLAY_COUNT = 54;
-    public static final int WATER_START = 108, WATER_COUNT = 50;
-    public static final int PROP_START = 158, PROP_COUNT = 9;
-    public static final int ALTAR_START = 167, ALTAR_COUNT = 4;
-    public static final int TOTAL_TILES = ALTAR_START + ALTAR_COUNT;
-    static final int WATER_FRAMES = 3;
-
-    BufferedImage[][] waterFrames = new BufferedImage[TOTAL_TILES][];
-    int animCounter = 0;
-    int animFrame = 0;
-    int altarFrame = 0;
-
-    private BufferedImage load(String path) {
+    private BufferedImage loadImage(String path) {
         try (InputStream is = getClass().getResourceAsStream(path)) {
             if (is == null) {
                 System.err.println("Missing image: " + path);
@@ -58,141 +68,159 @@ public class TileManager {
         }
     }
 
-    private static boolean hasTransparency(BufferedImage img) {
-        if (img == null) {
-            return false;
+    private Document loadXml(String path) throws Exception {
+        try (InputStream is = getClass().getResourceAsStream(path)) {
+            if (is == null) {
+                throw new IOException("Missing file: " + path);
+            }
+            return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(is);
         }
-        for (int x = 0; x < img.getWidth(); x++) {
-            for (int y = 0; y < img.getHeight(); y++) {
-                if ((img.getRGB(x, y) >>> 24) != 255) {
-                    return true;
+    }
+
+    /** Resolves a path relative to the directory of baseFile ("a/b/c.tmx" + "../x.png" -> "a/x.png"). */
+    private static String resolve(String baseFile, String relative) {
+        List<String> parts = new ArrayList<>();
+        String dir = baseFile.substring(0, baseFile.lastIndexOf('/'));
+        for (String p : (dir + "/" + relative).split("/")) {
+            if (p.isEmpty() || p.equals(".")) {
+                continue;
+            }
+            if (p.equals("..")) {
+                if (!parts.isEmpty()) parts.remove(parts.size() - 1);
+            } else {
+                parts.add(p);
+            }
+        }
+        return "/" + String.join("/", parts);
+    }
+
+    public void loadMap(String tmxPath) {
+        tilesets.clear();
+        layers.clear();
+        try {
+            Element map = loadXml(tmxPath).getDocumentElement();
+
+            NodeList tsNodes = map.getElementsByTagName("tileset");
+            for (int i = 0; i < tsNodes.getLength(); i++) {
+                Element ref = (Element) tsNodes.item(i);
+                String tsxPath = resolve(tmxPath, ref.getAttribute("source"));
+                Element tsx = loadXml(tsxPath).getDocumentElement();
+                Element img = (Element) tsx.getElementsByTagName("image").item(0);
+
+                Tileset ts = new Tileset();
+                ts.firstGid = Integer.parseInt(ref.getAttribute("firstgid"));
+                ts.columns = Integer.parseInt(tsx.getAttribute("columns"));
+                ts.tileCount = Integer.parseInt(tsx.getAttribute("tilecount"));
+                int tw = Integer.parseInt(tsx.getAttribute("tilewidth"));
+                int th = Integer.parseInt(tsx.getAttribute("tileheight"));
+                String source = img.getAttribute("source");
+                ts.animatedWater = source.endsWith(WATER_SHEET);
+
+                ts.tiles = new BufferedImage[ts.tileCount];
+                BufferedImage sheet = loadImage(resolve(tsxPath, source));
+                if (sheet != null) {
+                    for (int t = 0; t < ts.tileCount; t++) {
+                        ts.tiles[t] = sheet.getSubimage((t % ts.columns) * tw, (t / ts.columns) * th, tw, th);
+                    }
                 }
+                tilesets.add(ts);
             }
-        }
-        return false;
-    }
+            tilesets.sort((a, b) -> a.firstGid - b.firstGid);
 
-    public void getTileImage() {
-        tile = new Tile[TOTAL_TILES];
-        for (int i = 0; i < TOTAL_TILES; i++) {
-            tile[i] = new Tile();
-        }
-
-        for (int i = GRASS_START; i < GRASS_START + GRASS_COUNT; i++) {
-            tile[i].image = load("/src/res/tiles/grass/" + i + ".png");
-            tile[i].overlay = hasTransparency(tile[i].image); // partial tiles get base grass underneath
-        }
-        for (int i = OVERLAY_START; i < OVERLAY_START + OVERLAY_COUNT; i++) {
-            tile[i].image = load("/src/res/tiles/overlay/" + i + ".png");
-            tile[i].overlay = true;
-        }
-        for (int i = WATER_START; i < WATER_START + WATER_COUNT; i++) {
-            tile[i].image = load("/src/res/tiles/water/" + i + ".png");
-            waterFrames[i] = new BufferedImage[WATER_FRAMES];
-            for (int f = 0; f < WATER_FRAMES; f++) {
-                waterFrames[i][f] = load("/src/res/tiles/water_anim/" + i + "_frame" + f + ".png");
+            NodeList layerNodes = map.getElementsByTagName("layer");
+            for (int i = 0; i < layerNodes.getLength(); i++) {
+                Element layer = (Element) layerNodes.item(i);
+                if ("0".equals(layer.getAttribute("visible"))) {
+                    continue; // hidden in Tiled -> hidden in game
+                }
+                int w = Integer.parseInt(layer.getAttribute("width"));
+                Element data = (Element) layer.getElementsByTagName("data").item(0);
+                if (!"csv".equals(data.getAttribute("encoding"))) {
+                    System.err.println("Layer '" + layer.getAttribute("name") + "' is not CSV-encoded; skipping");
+                    continue;
+                }
+                long[][] cells = new long[gp.maxWorldCol][gp.maxWorldRow];
+                String[] values = data.getTextContent().trim().split("\\s*,\\s*");
+                for (int k = 0; k < values.length; k++) {
+                    int col = k % w, row = k / w;
+                    if (col < gp.maxWorldCol && row < gp.maxWorldRow && !values[k].isEmpty()) {
+                        cells[col][row] = Long.parseLong(values[k].trim());
+                    }
+                }
+                layers.add(cells);
             }
-        }
-        for (int i = 0; i < PROP_COUNT; i++) {
-            Tile t = tile[PROP_START + i];
-            t.image = load("/src/res/tiles/props/prop_0" + i + ".png");
-            t.overlay = true;
-            t.sprite = true;
-        }
-        for (int i = 0; i < ALTAR_COUNT; i++) {
-            Tile t = tile[ALTAR_START + i];
-            t.image = load("/src/res/tiles/altar/Altar" + i + ".png");
-            t.overlay = true;
-            t.sprite = true;
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 
-    // advance water animation; call once per game update
+    // advance altar animation; call once per game update (water is time-based)
     public void update() {
         animCounter++;
         if (animCounter > 20) { // lower = faster
             animCounter = 0;
-            animFrame = (animFrame + 1) % WATER_FRAMES;
             altarFrame = (altarFrame + 1) % ALTAR_COUNT;
         }
     }
 
-    // loads the text file for map into a 2D array
-
-    public void loadMap(String filePath) {
-
-        try {
-            InputStream is = getClass().getResourceAsStream(filePath);
-            if (is == null) { // Check if the file was found
-                throw new FileNotFoundException("Error: tilemap.txt not found!");
-            }
-
-            BufferedReader br = new BufferedReader(new InputStreamReader(is));
-            int col = 0;
-            int row = 0;
-
-            while (col < gp.maxWorldCol && row < gp.maxWorldRow) {
-                String line = br.readLine();
-                while (col < gp.maxWorldCol) {
-                    String[] numbers = line.split(" "); // split by spaces
-
-                    if (numbers.length < gp.maxWorldCol) {
-                        throw new IllegalArgumentException(
-                                "Error: Insufficient numbers in line. Expected: " + gp.maxWorldCol + ", Found: "
-                                        + numbers.length);
-                    }
-
-                    int num = Integer.parseInt(numbers[col]); // converts string into an integer
-                    mapTileNum[col][row] = num; // store in map array
-                    col++;
-                }
-                col = 0;
-                row++;
-            }
-            br.close();
-        } catch (FileNotFoundException e) {
-            System.err.println(e.getMessage()); // Print specific error message for missing file
-        } catch (Exception e) {
-            e.printStackTrace(); // Print stack trace for other errors
+    private Tileset tilesetFor(int gid) {
+        Tileset found = null;
+        for (Tileset ts : tilesets) {
+            if (ts.firstGid <= gid) found = ts; // sorted: keep the largest firstgid <= gid
         }
+        return found;
     }
 
-    // iterates through 2D array and draws it
+    BufferedImage imageFor(int gid, int waterFrame) {
+        Tileset ts = tilesetFor(gid);
+        if (ts == null) {
+            return null;
+        }
+        int local = gid - ts.firstGid;
+        if (ts.animatedWater) {
+            int row = local / ts.columns;
+            int base = (local % ts.columns) % WATER_FRAME_COLS;
+            local = row * ts.columns + base + waterFrame * WATER_FRAME_COLS;
+        }
+        return local >= 0 && local < ts.tiles.length ? ts.tiles[local] : null;
+    }
 
-    public void draw(Graphics g2) {
+    // iterates through every layer and draws the visible tiles
 
-        for (int worldRow = 0; worldRow < gp.maxWorldRow; worldRow++) {
-            for (int worldCol = 0; worldCol < gp.maxWorldCol; worldCol++) {
-                int tileNum = mapTileNum[worldCol][worldRow];
+    public void draw(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g;
+        int size = gp.tileSize;
+        int waterFrame = WATER_CYCLE[(int) ((System.currentTimeMillis() / WATER_FRAME_MS) % WATER_CYCLE.length)];
 
-                int worldX = worldCol * gp.tileSize;
-                int worldY = worldRow * gp.tileSize;
-                int screenX = worldX - gp.player.worldX + gp.player.screenX;
-                int screenY = worldY - gp.player.worldY + gp.player.screenY;
-
-                if (screenX + gp.tileSize > 0 && screenX < gp.screenWidth &&
-                        screenY + gp.tileSize > 0 && screenY < gp.screenHeight) {
-                    if (tileNum < 0 || tileNum >= tile.length) {
-                        tileNum = 0;
+        for (long[][] cells : layers) {
+            for (int worldRow = 0; worldRow < gp.maxWorldRow; worldRow++) {
+                for (int worldCol = 0; worldCol < gp.maxWorldCol; worldCol++) {
+                    long raw = cells[worldCol][worldRow];
+                    if (raw == 0) {
+                        continue; // empty
                     }
-                    Tile t = tile[tileNum];
-                    if (t.overlay && tile[0].image != null) { // base grass underneath
-                        g2.drawImage(tile[0].image, screenX, screenY, gp.tileSize, gp.tileSize, null);
+                    int screenX = worldCol * size - gp.player.worldX + gp.player.screenX;
+                    int screenY = worldRow * size - gp.player.worldY + gp.player.screenY;
+                    if (screenX + size <= 0 || screenX >= gp.screenWidth
+                            || screenY + size <= 0 || screenY >= gp.screenHeight) {
+                        continue;
                     }
-                    BufferedImage img = t.image;
-                    if (waterFrames[tileNum] != null && waterFrames[tileNum][animFrame] != null) {
-                        img = waterFrames[tileNum][animFrame];
-                    }
+                    BufferedImage img = imageFor((int) (raw & GID_MASK), waterFrame);
                     if (img == null) {
                         continue;
                     }
-                    if (t.sprite) { // non-16px art: scale by same factor, anchor bottom-left of the tile
-                        int w = img.getWidth() * gp.tileSize / 16;
-                        int h = img.getHeight() * gp.tileSize / 16;
-                        g2.drawImage(img, screenX, screenY + gp.tileSize - h, w, h, null);
-                    } else {
-                        g2.drawImage(img, screenX, screenY, gp.tileSize, gp.tileSize, null);
+                    boolean h = (raw & FLIP_H) != 0, v = (raw & FLIP_V) != 0, d = (raw & FLIP_D) != 0;
+                    if (!h && !v && !d) {
+                        g2.drawImage(img, screenX, screenY, size, size, null);
+                        continue;
                     }
+                    AffineTransform saved = g2.getTransform();
+                    g2.translate(screenX + size / 2.0, screenY + size / 2.0);
+                    if (v) g2.scale(1, -1);
+                    if (h) g2.scale(-1, 1);
+                    if (d) g2.transform(new AffineTransform(0, 1, 1, 0, 0, 0));
+                    g2.drawImage(img, -size / 2, -size / 2, size, size, null);
+                    g2.setTransform(saved);
                 }
             }
         }
@@ -202,7 +230,7 @@ public class TileManager {
 
     // altar sits at the center of the map, bottom edge on the center tile's bottom, horizontally centered
     private void drawAltar(Graphics g2) {
-        BufferedImage img = tile[ALTAR_START + altarFrame].image;
+        BufferedImage img = altar[altarFrame];
         if (img == null) {
             return;
         }
