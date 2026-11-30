@@ -1,6 +1,7 @@
 package src.buttons;
 
 import java.awt.Color;
+import src.main.PixelFont;
 import java.awt.Font;
 import javax.swing.JButton;
 import javax.swing.border.LineBorder;
@@ -29,10 +30,10 @@ public class ResumeButton extends JButton{
         this.setOpaque(!transparency);
         this.setContentAreaFilled(false);
         this.setBorderPainted(true);
-        this.setFont(new Font("Arial", Font.BOLD, 30)); // button font settings
-        this.setForeground(color); // set exit button to the blue from the title
+        this.setFont(PixelFont.get(16f)); // button font settings
+        this.setForeground(color); // button text color
         this.setBorderPainted(false);
-        this.setBorder(new LineBorder(new Color(1,50,113), 3));
+        this.setBorder(new LineBorder(Color.WHITE, 3));
         this.setText(text);
         this.setFocusable(false);
 
@@ -41,13 +42,13 @@ public class ResumeButton extends JButton{
         this.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseEntered(MouseEvent e) {
-                ResumeButton.this.setForeground(new Color(4, 50, 200)); 
+                ResumeButton.this.setForeground(new Color(180, 180, 180)); 
                 //exitButton.setBorderPainted(true);
             }
         
             @Override
             public void mouseExited(MouseEvent e) {
-                ResumeButton.this.setForeground(new Color(1,50,150)); 
+                ResumeButton.this.setForeground(color); 
                 ResumeButton.this.setBorderPainted(false);
             }
         });

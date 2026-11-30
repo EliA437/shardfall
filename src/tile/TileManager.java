@@ -2,6 +2,7 @@ package src.tile;
 
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -38,11 +39,16 @@ public class TileManager {
         int firstGid, columns, tileCount;
         boolean animatedWater;
         BufferedImage[] tiles;
+        boolean[] solid; // from the custom bool property "solid" on each tile in the .tsx
     }
+
+    // A layer with this name is never drawn; any tile painted on it blocks movement.
+    static final String COLLISION_LAYER = "collision";
 
     GamePanel gp;
     List<Tileset> tilesets = new ArrayList<>();
     List<long[][]> layers = new ArrayList<>(); // [col][row] raw cell values (gid + flip flags), drawn in order
+    boolean[][] solidCells; // [col][row] precomputed: true if any layer's tile there is solid
     BufferedImage[] altar = new BufferedImage[ALTAR_COUNT];
     int animCounter = 0;
     int altarFrame = 0;
@@ -123,15 +129,34 @@ public class TileManager {
                         ts.tiles[t] = sheet.getSubimage((t % ts.columns) * tw, (t / ts.columns) * th, tw, th);
                     }
                 }
+                ts.solid = new boolean[ts.tileCount];
+                NodeList tileNodes = tsx.getElementsByTagName("tile");
+                for (int t = 0; t < tileNodes.getLength(); t++) {
+                    Element tile = (Element) tileNodes.item(t);
+                    int id = Integer.parseInt(tile.getAttribute("id"));
+                    NodeList props = tile.getElementsByTagName("property");
+                    for (int p = 0; p < props.getLength(); p++) {
+                        Element prop = (Element) props.item(p);
+                        // having a "solid" property is enough; only an explicit false turns it off
+                        // (Tiled writes value="" for a string property left blank)
+                        if ("solid".equalsIgnoreCase(prop.getAttribute("name"))
+                                && !"false".equalsIgnoreCase(prop.getAttribute("value").trim())
+                                && id >= 0 && id < ts.tileCount) {
+                            ts.solid[id] = true;
+                        }
+                    }
+                }
                 tilesets.add(ts);
             }
             tilesets.sort((a, b) -> a.firstGid - b.firstGid);
 
+            solidCells = new boolean[gp.maxWorldCol][gp.maxWorldRow];
             NodeList layerNodes = map.getElementsByTagName("layer");
             for (int i = 0; i < layerNodes.getLength(); i++) {
                 Element layer = (Element) layerNodes.item(i);
-                if ("0".equals(layer.getAttribute("visible"))) {
-                    continue; // hidden in Tiled -> hidden in game
+                boolean collisionLayer = COLLISION_LAYER.equalsIgnoreCase(layer.getAttribute("name").trim());
+                if ("0".equals(layer.getAttribute("visible")) && !collisionLayer) {
+                    continue; // hidden in Tiled -> hidden in game (the collision layer still counts when hidden)
                 }
                 int w = Integer.parseInt(layer.getAttribute("width"));
                 Element data = (Element) layer.getElementsByTagName("data").item(0);
@@ -144,10 +169,16 @@ public class TileManager {
                 for (int k = 0; k < values.length; k++) {
                     int col = k % w, row = k / w;
                     if (col < gp.maxWorldCol && row < gp.maxWorldRow && !values[k].isEmpty()) {
-                        cells[col][row] = Long.parseLong(values[k].trim());
+                        long raw = Long.parseLong(values[k].trim());
+                        cells[col][row] = raw;
+                        if (raw != 0 && (collisionLayer || isSolidGid((int) (raw & GID_MASK)))) {
+                            solidCells[col][row] = true;
+                        }
                     }
                 }
-                layers.add(cells);
+                if (!collisionLayer) {
+                    layers.add(cells);
+                }
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -169,6 +200,42 @@ public class TileManager {
             if (ts.firstGid <= gid) found = ts; // sorted: keep the largest firstgid <= gid
         }
         return found;
+    }
+
+    // solid flag is looked up on the tile as painted (frame 0 for water), so marking frame 0 is enough
+    private boolean isSolidGid(int gid) {
+        Tileset ts = tilesetFor(gid);
+        if (ts == null) {
+            return false;
+        }
+        int local = gid - ts.firstGid;
+        return local >= 0 && local < ts.solid.length && ts.solid[local];
+    }
+
+    /** True if the tile at (col,row) blocks movement. Outside the map counts as solid. */
+    public boolean isSolidTile(int col, int row) {
+        if (col < 0 || row < 0 || col >= gp.maxWorldCol || row >= gp.maxWorldRow) {
+            return true;
+        }
+        return solidCells != null && solidCells[col][row];
+    }
+
+    /** True if a world-pixel rectangle overlaps any solid tile or the altar's platform. */
+    public boolean isAreaSolid(int x, int y, int w, int h) {
+        if (altarFootprint().intersects(x, y, w, h)) {
+            return true;
+        }
+        int size = gp.tileSize;
+        int left = Math.floorDiv(x, size), right = Math.floorDiv(x + w - 1, size);
+        int top = Math.floorDiv(y, size), bottom = Math.floorDiv(y + h - 1, size);
+        for (int col = left; col <= right; col++) {
+            for (int row = top; row <= bottom; row++) {
+                if (isSolidTile(col, row)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     BufferedImage imageFor(int gid, int waterFrame) {
@@ -224,24 +291,43 @@ public class TileManager {
                 }
             }
         }
-
-        drawAltar(g2);
+        // the altar is drawn separately by GamePanel so it can go in front of or behind the player
     }
 
-    // altar sits at the center of the map, bottom edge on the center tile's bottom, horizontally centered
-    private void drawAltar(Graphics g2) {
+    /**
+     * Altar bounds in world pixels: centered on the map's center tile, bottom edge on that tile's bottom.
+     * Sized from the art (16px art units scaled to tileSize).
+     */
+    public Rectangle altarBounds() {
+        BufferedImage img = altar[0];
+        if (img == null) {
+            return new Rectangle();
+        }
+        int w = img.getWidth() * gp.tileSize / 16;
+        int h = img.getHeight() * gp.tileSize / 16;
+        int x = (gp.maxWorldCol / 2) * gp.tileSize + gp.tileSize / 2 - w / 2;
+        int y = (gp.maxWorldRow / 2 + 1) * gp.tileSize - h;
+        return new Rectangle(x, y, w, h);
+    }
+
+    /** The part of the altar that blocks movement: the stone platform (bottom third). The tall back part doesn't. */
+    public Rectangle altarFootprint() {
+        Rectangle b = altarBounds();
+        int inset = b.width / 12; // the platform's sides are slightly inside the image edges
+        return new Rectangle(b.x + inset, b.y + b.height * 2 / 3, b.width - 2 * inset, b.height - b.height * 2 / 3);
+    }
+
+    // called by GamePanel, ordered against the player by depth (see paintComponent)
+    public void drawAltar(Graphics g2) {
         BufferedImage img = altar[altarFrame];
         if (img == null) {
             return;
         }
-        int w = img.getWidth() * gp.tileSize / 16;
-        int h = img.getHeight() * gp.tileSize / 16;
-        int worldX = (gp.maxWorldCol / 2) * gp.tileSize + gp.tileSize / 2 - w / 2;
-        int worldY = (gp.maxWorldRow / 2 + 1) * gp.tileSize - h;
-        int screenX = worldX - gp.player.worldX + gp.player.screenX;
-        int screenY = worldY - gp.player.worldY + gp.player.screenY;
-        if (screenX + w > 0 && screenX < gp.screenWidth && screenY + h > 0 && screenY < gp.screenHeight) {
-            g2.drawImage(img, screenX, screenY, w, h, null);
+        Rectangle b = altarBounds();
+        int screenX = b.x - gp.player.worldX + gp.player.screenX;
+        int screenY = b.y - gp.player.worldY + gp.player.screenY;
+        if (screenX + b.width > 0 && screenX < gp.screenWidth && screenY + b.height > 0 && screenY < gp.screenHeight) {
+            g2.drawImage(img, screenX, screenY, b.width, b.height, null);
         }
     }
 }

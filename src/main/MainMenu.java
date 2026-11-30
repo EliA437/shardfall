@@ -32,16 +32,16 @@ public class MainMenu extends JPanel {
         
         // Create a JLabel to hold the background GIF
         JLabel backgroundLabel = new JLabel();
-        ImageIcon backgroundGif;
+        ImageIcon backgroundImage;
 
         // Load the background GIF image from the resources folder
-        backgroundGif = new ImageIcon(getClass().getResource("/src/res/ui/bkgif.gif"));
-        backgroundLabel.setIcon(backgroundGif);
-        backgroundLabel.setBounds(0, 0, backgroundGif.getIconWidth(), backgroundGif.getIconHeight());
+        backgroundImage = new ImageIcon(getClass().getResource("/src/res/ui/background.png"));
+        backgroundLabel.setIcon(backgroundImage);
+        backgroundLabel.setBounds(0, 0, backgroundImage.getIconWidth(), backgroundImage.getIconHeight());
 
         // Store the dimensions of the background image
-        final int background_width = backgroundGif.getIconWidth();
-        final int background_height = backgroundGif.getIconHeight();
+        final int background_width = backgroundImage.getIconWidth();
+        final int background_height = backgroundImage.getIconHeight();
 
         // Create a JLabel to act as a container for buttons
         JLabel buttonHolder = new JLabel();
@@ -50,10 +50,10 @@ public class MainMenu extends JPanel {
         buttonHolder.setBackground(Color.BLUE); // Background color (not visible because opacity is off)
 
         // Create the start button with its label, color, and position
-        StartButton startButton = new StartButton("Start Game", "1,50,150", false, 50, 410, 253, 50);
+        StartButton startButton = new StartButton("Start Game", "255,255,255", false, 50, 410, 253, 50);
         
         // Create the exit button with its label, color, and position
-        ExitButton exitButton = new ExitButton("Exit Game", "1,50,150", false, 50, 500, 253, 50);
+        ExitButton exitButton = new ExitButton("Exit Game", "255,255,255", false, 50, 500, 253, 50);
 
         // Add buttons to the button holder
         buttonHolder.add(startButton);
