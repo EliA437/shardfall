@@ -29,7 +29,7 @@ public class GamePanel extends JPanel implements Runnable{
     // FPS
     int fps = 60;
 
-    TileManager tile = new TileManager(this);
+    public TileManager tile = new TileManager(this);
     KeyHandler keyH = new KeyHandler();
     Thread gameThread;
     public Player player = new Player(this,keyH);
@@ -111,7 +111,23 @@ public class GamePanel extends JPanel implements Runnable{
         super.paintComponent(g);
         Graphics g2 = (Graphics2D) g;
         tile.draw(g2);
-        player.draw(g2);
+        // depth sort: whichever has its bottom edge lower on screen is in front.
+        // player's feet above the altar's base -> player is behind it -> draw player first.
+        int playerBottom = player.worldY + tileSize;
+        int altarBottom = tile.altarBounds().y + tile.altarBounds().height;
+        if (playerBottom < altarBottom) {
+            player.draw(g2);
+            tile.drawAltar(g2);
+        } else {
+            tile.drawAltar(g2);
+            player.draw(g2);
+        }
+
+        // quit hint, bottom left
+        g2.setFont(PixelFont.get(8f));
+        g2.setColor(new Color(170, 170, 170, 200));
+        ((Graphics2D) g2).setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_OFF); // crisp pixels
+        g2.drawString("esc to quit", 10, screenHeight - 10);
         g2.dispose();
         
     }

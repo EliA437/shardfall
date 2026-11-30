@@ -9,6 +9,8 @@ In this game you have to explore the forest and find all the missing shards of t
 - Author: EliA437
 - Music: EliA437
 - Tile art: [Dark Swamp Pack](https://hypnobius.itch.io/dark-swamp-pack) by [Hypnobius](https://hypnobius.itch.io)
+- Player character (Knight): by Pixel-boy
+- Font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 (SIL Open Font License)
 
 ## Setup
 
@@ -34,7 +36,6 @@ java -cp "out:." src.main.Main
 ```
 shardfall/
 ├── run.sh              # compiles and launches the game
-├── random_map.txt      # generated map data
 ├── out/                # compiled .class files
 └── src/
     ├── main/           # entry point, game panel, menus, key input, sound
@@ -43,7 +44,7 @@ shardfall/
     ├── buttons/        # menu buttons
     ├── extras/         # helper tools
     └── res/            # assets
-        ├── player/     # player sprites
+        ├── player/     # knight sprites
         ├── tiles/      # tile images
         ├── ui/         # menu backgrounds
         ├── sound/      # music

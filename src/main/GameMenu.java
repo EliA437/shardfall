@@ -27,9 +27,9 @@ public class GameMenu extends JPanel {
         buttonHolder.setBackground(Color.BLUE);
         
         // setup start button
-        ResumeButton resumeButton = new ResumeButton("Resume", "1,50,150", false, 50, 410, 253, 50);
+        ResumeButton resumeButton = new ResumeButton("Resume", "255,255,255", false, 50, 410, 253, 50);
         // setup exit button
-        ExitButton exitButton = new ExitButton("Exit", "1,50,150", false, 50, 500, 253, 50);
+        ExitButton exitButton = new ExitButton("Exit", "255,255,255", false, 50, 500, 253, 50);
 
         // add start button to button holder
         buttonHolder.add(resumeButton);
