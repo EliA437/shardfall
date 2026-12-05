@@ -4,8 +4,6 @@ Shardfall is a pixel art game purely coded in Java.
 
 In this game you have to explore the forest and find all the missing shards of the music disk before the time runs out.
 
-![Shardfall title screen](docs/title-screen.png)
-
 ![Gameplay: the knight exploring the swamp near the altar](docs/gameplay-altar.png)
 
 ## Credits
